@@ -26,7 +26,7 @@ import amarillas as am
 
 AGENTE = "Mozilla/5.0 (compatible; primera-amarilla/1.0; +https://dacarvfedia.github.io/primera-amarilla/)"
 DURACION_CACHE = 3600
-ARCHIVO_CACHE = "arbitros_oficiales.json"
+ARCHIVO_CACHE = "arbitros_oficiales_v2.json"  # v2: la lectura de la DFB de v1 tenía partidos de Regionalliga
 
 
 def _get(url, binario=False):
