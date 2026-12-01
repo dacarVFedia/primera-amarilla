@@ -7,7 +7,7 @@
   LaLiga       rfef.es         (PDF de designaciones del CTA, uno por día de partido)
   Eredivisie   knvb.nl         (PDF semanal de aanstellingen)
 
-La Premier League no tiene aquí lector: su artículo de designaciones no se puede localizar sin la API interna.
+  Premier      premierleague.com (artículos de premier_articulos.txt: no hay índice abierto para encontrarlos)
 Lo leído se guarda una hora en la caché para no pedir las páginas en cada actualización.
 Cada fuente que falle se avisa y no tumba el resto.
 """
@@ -18,6 +18,7 @@ import json
 import os
 import re
 import time
+import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
@@ -29,6 +30,7 @@ ARCHIVO_CACHE = "arbitros_oficiales.json"
 
 
 def _get(url, binario=False):
+    url = urllib.parse.quote(url, safe=":/?=&%#+,;~")  # enlaces con acentos (Gözübüyük)
     req = urllib.request.Request(url, headers={"User-Agent": AGENTE})
     with urllib.request.urlopen(req, timeout=40) as r:
         datos = r.read()
@@ -63,9 +65,17 @@ def serie_a(jornadas):
 
 
 def bundesliga(_jornadas):
+    """Solo la sección "Bundesliga": la página mezcla 3. Liga, Regionalliga, futsal... y nombres como
+    "Eintracht Norderstedt - Bremer SV" se confundían con "Eintracht Frankfurt - Werder Bremen"."""
     t = _texto(_get("https://datencenter.dfb.de/global_referee_schedule"))
-    return [{"l": l, "v": v, "a": re.sub(r"^(Dr\.|Prof\.)\s*", "", a)}
-            for l, v, a in re.findall(r"\|\s*([^|]+?)\s*\|\s*-\s*:\s*-\s*\|\s*([^|]+?)\s*\|\s*([^|(]+?)\s*\(SR\)", t)]
+    partes = re.split(r"\|\s*([^|]+?)\s*\|\s*Spieltag\s*\d+\s*\|", t)
+    salida = []
+    for comp, trozo in zip(partes[1::2], partes[2::2]):
+        if comp.strip() != "Bundesliga":
+            continue
+        for d, m, y, l, v, a in re.findall(r"(\d\d)\.(\d\d)\.(\d{4})[^|]*\|\s*([^|]+?)\s*\|\s*-\s*:\s*-\s*\|\s*([^|]+?)\s*\|\s*([^|(]+?)\s*\(SR\)", trozo):
+            salida.append({"l": l, "v": v, "a": re.sub(r"^(Dr\.|Prof\.)\s*", "", a), "dia": f"{y}-{m}-{d}"})
+    return salida
 
 
 def ligue_1(jornadas):
@@ -145,7 +155,29 @@ def eredivisie(_jornadas):
     return salida
 
 
-LECTORES = {"Serie A": serie_a, "Bundesliga": bundesliga, "Ligue 1": ligue_1, "LaLiga": laliga, "Eredivisie": eredivisie}
+ARCHIVO_PREMIER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "premier_articulos.txt")
+
+
+def premier(_jornadas):
+    """Artículos oficiales "Premier League referee appointments" cuyos enlaces están en premier_articulos.txt
+    (la web no tiene un índice abierto para encontrarlos solos). Cada grupo de árbitros va precedido por la ficha
+    del partido (data-match-reference); los equipos salen del título de la página pública del partido."""
+    try:
+        with open(ARCHIVO_PREMIER, encoding="utf-8") as f:
+            enlaces = [x.strip() for x in f if x.strip().startswith("http")]
+    except OSError:
+        return []
+    salida = []
+    for url in enlaces[-3:]:  # solo los últimos: los viejos ya no tienen partidos por jugar
+        pagina = _get(url)
+        for ref, arbitro in re.findall(r'data-match-reference="(\d+)".*?Referee:\s*</strong>\s*([^<]+?)\.?\s*<', pagina, re.S):
+            m = re.search(r"<title>\s*(.+?) vs (.+?) Match", _get(f"https://www.premierleague.com/en/match/{ref}"))
+            if m:
+                salida.append({"l": html.unescape(m.group(1)), "v": html.unescape(m.group(2)), "a": arbitro.strip()})
+    return salida
+
+
+LECTORES = {"Premier League": premier, "Serie A": serie_a, "Bundesliga": bundesliga, "Ligue 1": ligue_1, "LaLiga": laliga, "Eredivisie": eredivisie}
 
 
 # ---------------------------------------------------------------- nombres

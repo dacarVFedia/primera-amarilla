@@ -10,6 +10,7 @@ on:
       - amarillas.py
       - registro.py
       - arbitros_oficiales.py
+      - premier_articulos.txt
       - registro_plantilla.html
       - .github/workflows/actualizar.yml
   schedule:
