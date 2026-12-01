@@ -26,12 +26,13 @@ permissions:
   pages: write
   id-token: write
 
-concurrency:
-  group: registro
-  cancel-in-progress: false
-
+# El turno se pide por trabajo, no por ejecución: así la espera del trabajo "encadenar" (hasta una hora
+# de madrugada) no bloquea que un cambio o un árbitro confirmado se publique enseguida.
 jobs:
   generar:
+    concurrency:
+      group: registro-generar
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -69,6 +70,9 @@ jobs:
 
   publicar:
     needs: generar
+    concurrency:
+      group: registro-publicar
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     environment:
       name: github-pages
