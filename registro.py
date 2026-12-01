@@ -66,6 +66,24 @@ def arbitros_confirmados(temporada):
                 if fila.get("temporada") == str(temporada) and (fila.get("arbitro") or "").strip()}
 
 
+CUOTAS_APUNTADAS = os.path.join(CARPETA, "cuotas_apuntadas.csv")
+
+
+def cuotas_apuntadas(temporada):
+    """Cuotas que la persona apunta desde la página (solo para medir si compensa apostar; no entran en el modelo)."""
+    if not os.path.exists(CUOTAS_APUNTADAS):
+        return {}
+    salida = {}
+    with open(CUOTAS_APUNTADAS, encoding="utf-8-sig", newline="") as f:
+        for fila in csv.DictReader(f, delimiter=";"):
+            try:
+                if fila.get("temporada") == str(temporada):
+                    salida[clave_confirmado(fila["competicion"], fila["local"], fila["visitante"])] = float(fila["cuota"])
+            except (TypeError, ValueError, KeyError):
+                pass
+    return salida
+
+
 def clave_confirmado(comp, local, visitante):
     return comp, am._simple(local), am._simple(visitante)
 
@@ -382,6 +400,11 @@ def construir():
             filas.append(fila)
     guardar_mostrados(mostrados, ahora)
     poner_directo([f for f in filas if f["s"] == "juego"], fallos)
+    cuotas = cuotas_apuntadas(actual)
+    for f in filas:
+        q = cuotas.get(clave_confirmado(ORDEN[f["c"]], f["l"], f["v"]))
+        if q:
+            f["q"] = q
     filas.sort(key=lambda f: f["f"])
 
     # Árbitros que se ofrecen en el desplegable: los que han dirigido esta temporada en cada competición

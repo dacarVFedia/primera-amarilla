@@ -7,6 +7,7 @@ on:
     branches: [main]
     paths:
       - arbitros_confirmados.csv
+      - cuotas_apuntadas.csv
       - amarillas.py
       - registro.py
       - arbitros_oficiales.py

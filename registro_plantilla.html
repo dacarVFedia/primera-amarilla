@@ -101,6 +101,10 @@ h1 { font-size: 38px; line-height: 1; font-weight: 700; }
 .accion.secundaria { background: transparent; color: var(--fg); box-shadow: inset 0 0 0 1px var(--line); }
 .accion:disabled { opacity: .6; cursor: default; }
 .aviso-arb { flex-basis: 100%; color: var(--bad); font-size: 12.5px; }
+.cuota { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); }
+.cuota input { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 5px; padding: 3px 6px; width: 5.5em; }
+.cuota input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.cuota b { color: var(--fg); }
 dialog { width: min(480px, calc(100vw - 32px)); padding: 20px; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
 dialog::backdrop { background: rgba(0, 0, 0, .45); }
 dialog h3 { font-size: 22px; font-weight: 700; margin-bottom: 6px; }
@@ -230,10 +234,15 @@ function recalcular(m) {
 D.partidos.forEach(m => { if (m.b !== undefined) { limpiarLocal(m); m.pl0 = m.pl; m.pv0 = m.pv; recalcular(m); } });
 guardarLocal();
 
-// Escribe el árbitro en el archivo del repositorio. La clave va directa a GitHub y no sale de aquí a ningún otro sitio.
+// Escribe una línea (temporada;competición;local;visitante;valor) en un archivo del repositorio.
+// La clave va directa a GitHub y no sale de aquí a ningún otro sitio.
 class ClaveRechazada extends Error {}
 async function escribirConfirmado(m, arbitro) {
-  const url = "https://api.github.com/repos/" + D.repo + "/contents/" + ARCHIVO_CONFIRMADOS;
+  return escribirLinea(ARCHIVO_CONFIRMADOS, m, arbitro,
+    (arbitro ? "Árbitro confirmado: " + arbitro + " en " : "Árbitro quitado en ") + m.l + " - " + m.v);
+}
+async function escribirLinea(archivo, m, valor, mensaje) {
+  const url = "https://api.github.com/repos/" + D.repo + "/contents/" + archivo;
   const cabeceras = { Authorization: "Bearer " + claveGitHub, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
   const revisar = r => { if ([401, 403, 404].includes(r.status)) throw new ClaveRechazada(); return r; };
   for (let intento = 0; intento < 3; intento++) {
@@ -245,12 +254,12 @@ async function escribirConfirmado(m, arbitro) {
     const comp = D.comps[m.c];
     const prefijo = [D.anio, comp, m.l, m.v].join(";") + ";";
     const nuevas = lineas.filter(l => !l.startsWith(prefijo));
-    if (arbitro) nuevas.push(prefijo + arbitro);
+    if (valor) nuevas.push(prefijo + valor);
     const texto = new TextEncoder().encode(nuevas.join("\n") + "\n");
     const put = revisar(await fetch(url, {
       method: "PUT", headers: cabeceras,
       body: JSON.stringify({
-        message: (arbitro ? "Árbitro confirmado: " + arbitro + " en " : "Árbitro quitado en ") + m.l + " - " + m.v,
+        message: mensaje,
         content: btoa(String.fromCharCode(...texto)), sha: actual.sha, branch: "main",
       }),
     }));
@@ -284,9 +293,77 @@ function olvidarClave() {
   document.getElementById("caja-olvidar").hidden = true;
 }
 
+// Cuotas apuntadas por la persona en los partidos de 58 % o más, para medir si las apuestas compensan.
+// Nunca entran en el pronóstico. Se guardan en el repositorio (cuotas_apuntadas.csv) igual que los árbitros.
+const ARCHIVO_CUOTAS = "cuotas_apuntadas.csv";
+const UMBRAL_CUOTA = 58;
+let cuotasLocales = {};
+try { cuotasLocales = JSON.parse(localStorage.getItem("registro-cuotas") || "{}") || {}; } catch (e) {}
+D.partidos.forEach(m => { const k = claveP(m); if (k in cuotasLocales && cuotasLocales[k] === (m.q || null)) delete cuotasLocales[k]; });
+const guardarCuotasLocales = () => { try { localStorage.setItem("registro-cuotas", JSON.stringify(cuotasLocales)); } catch (e) {} };
+guardarCuotasLocales();
+const cuotaDe = m => { const k = claveP(m); return k in cuotasLocales ? cuotasLocales[k] : (m.q || null); };
+const conCuotaPosible = m => conPrediccion(m) && Math.max(m.pl, m.pv) >= UMBRAL_CUOTA;
+const fmtCuota = q => q.toFixed(2).replace(".", ",");
+
+async function guardarCuota(m, texto, idFoco) {
+  const k = claveP(m);
+  const limpio = texto.trim().replace(",", ".");
+  const q = limpio === "" ? null : Number(limpio);
+  if (q !== null && !(q > 1 && q < 50)) { estado.errorCuota = { k, texto: "Escribe la cuota como 1,85." }; estado.foco = idFoco; pintar(); return; }
+  if (!claveGitHub) { abrirDialogoClave(m, idFoco, null, () => guardarCuota(m, texto, idFoco)); return; }
+  estado.guardandoCuota = k; estado.errorCuota = null; estado.foco = idFoco; pintar();
+  try {
+    const fav = m.pl >= m.pv ? m.l : m.v;
+    await escribirLinea(ARCHIVO_CUOTAS, m, q === null ? "" : q.toFixed(2),
+      (q === null ? "Cuota quitada en " : "Cuota " + q.toFixed(2) + " a " + fav + " en ") + m.l + " - " + m.v);
+    cuotasLocales[k] = q; guardarCuotasLocales();
+  } catch (e) {
+    if (e instanceof ClaveRechazada) {
+      olvidarClave();
+      abrirDialogoClave(m, idFoco, "GitHub no ha aceptado esta clave. Crea otra con primera-amarilla marcado y Contents en Read and write.", () => guardarCuota(m, texto, idFoco));
+    } else estado.errorCuota = { k, texto: "No se ha podido guardar. Vuelve a pulsar en un momento." };
+  }
+  estado.guardandoCuota = null; estado.foco = idFoco; pintar();
+}
+
+function cajaCuota(m) {
+  const k = claveP(m), q = cuotaDe(m), fav = m.pl >= m.pv ? m.l : m.v;
+  const caja = el("div", "cuota"), id = "cuota-" + D.partidos.indexOf(m);
+  const etiqueta = el("label", "", "Cuota a " + fav + ":");
+  etiqueta.htmlFor = id;
+  const inp = el("input"); inp.id = id; inp.inputMode = "decimal"; inp.autocomplete = "off"; inp.placeholder = "1,85";
+  inp.value = estado.borradorCuota && estado.borradorCuota.k === k ? estado.borradorCuota.v : (q ? fmtCuota(q) : "");
+  inp.oninput = () => { estado.borradorCuota = { k, v: inp.value }; };
+  const guardando = estado.guardandoCuota === k;
+  const b = el("button", "accion" + (q && !inp.value ? " secundaria" : ""), guardando ? "Guardando…" : "Guardar");
+  b.type = "button"; b.disabled = guardando;
+  b.onclick = () => { estado.borradorCuota = null; guardarCuota(m, inp.value, id); };
+  inp.onkeydown = e => { if (e.key === "Enter") b.click(); };
+  caja.append(etiqueta, inp, b);
+  if (q && m.s === "fin" && conPrediccion(m)) {
+    const g = acierta(m) ? q - 1 : -1;
+    caja.append(el("span", "", "Resultado con 1 € apostado: "), el("b", "", (g >= 0 ? "+" : "") + g.toFixed(2).replace(".", ",") + " €"));
+  }
+  if (estado.errorCuota && estado.errorCuota.k === k) {
+    const aviso = el("span", "aviso-arb", estado.errorCuota.texto); aviso.setAttribute("role", "alert"); caja.append(aviso);
+  }
+  return caja;
+}
+
+// Beneficio de las apuestas con cuota apuntada (1 € a cada una, al equipo que daba el modelo)
+function resumenCuotas() {
+  const con = D.partidos.filter(m => conCuotaPosible(m) && cuotaDe(m));
+  const jugadas = con.filter(evaluable);
+  const ok = jugadas.filter(acierta);
+  const beneficio = jugadas.reduce((s, m) => s + (acierta(m) ? cuotaDe(m) - 1 : -1), 0);
+  return { n: jugadas.length, ok: ok.length, beneficio, pendientes: con.length - jugadas.length,
+           media: jugadas.length ? jugadas.reduce((s, m) => s + cuotaDe(m), 0) / jugadas.length : 0 };
+}
+
 let pendienteClave = null;
-function abrirDialogoClave(m, idFoco, error) {
-  pendienteClave = { m, idFoco };
+function abrirDialogoClave(m, idFoco, error, accion) {
+  pendienteClave = { m, idFoco, accion };
   const texto = document.getElementById("error-clave");
   texto.hidden = !error; texto.textContent = error || "";
   document.getElementById("campo-clave").value = "";
@@ -405,7 +482,9 @@ function filaPartido(m, conComp) {
     else if (conPrediccion(m)) etq.append(acierta(m) ? el("span", "etiqueta ok", "Acertó") : el("span", "etiqueta mal", "Falló"));
   } else if (m.s === "juego" && m.gl !== undefined) etq.append(el("span", "etiqueta", "Aún sin amarillas"));
   else if (m.s === "sin_datos") etq.append(el("span", "etiqueta", "Sin datos de tarjetas"));
+  if (conCuotaPosible(m) && cuotaDe(m)) etq.append(el("span", "etiqueta elegida", "Cuota " + fmtCuota(cuotaDe(m))));
   if (etq.childNodes.length) pie.append(etq);
+  if (conCuotaPosible(m) && (m.s !== "aplazado")) pie.append(cajaCuota(m));
   c.append(pie);
   return c;
 }
@@ -641,6 +720,22 @@ function vistaPasados(cont) {
   cifra(semana.n ? pct(semana.ok, semana.n) + " %" : "—", "últimos 7 días (" + semana.ok + " de " + semana.n + ")");
   cifra(todo.nAlto ? pct(todo.okAlto, todo.nAlto) + " %" : "—", "con 60 % o más (" + todo.okAlto + " de " + todo.nAlto + ")");
   cont.append(caja0);
+  // Apuestas con la cuota apuntada (solo pronósticos de 58 % o más): 1 € a cada una
+  const rc = resumenCuotas();
+  const tc = el("div", "titulo-seccion");
+  tc.append(el("h2", "", "Con cuota apuntada"), el("span", "", rc.n || rc.pendientes
+    ? "1 € a cada pronóstico de " + UMBRAL_CUOTA + " % o más con su cuota" + (rc.pendientes ? " · " + rc.pendientes + " por jugar" : "")
+    : "Apunta la cuota en los partidos de " + UMBRAL_CUOTA + " % o más para ver si compensa apostar."));
+  cont.append(tc);
+  if (rc.n) {
+    const caja1 = el("div", "cifras");
+    const c1 = (v, t) => { const c = el("div", "cifra"); c.append(el("b", "", v), el("span", "", t)); caja1.append(c); };
+    c1(rc.ok + " de " + rc.n, "aciertos (" + pct(rc.ok, rc.n) + " %)");
+    c1((rc.beneficio >= 0 ? "+" : "") + rc.beneficio.toFixed(2).replace(".", ",") + " €", "beneficio con 1 € por apuesta");
+    c1((rc.beneficio >= 0 ? "+" : "") + Math.round(rc.beneficio / rc.n * 100) + " %", "rendimiento sobre lo apostado");
+    c1(fmtCuota(rc.media), "cuota media");
+    cont.append(caja1);
+  }
   if (!orden.length) { cont.append(el("div", "vacio", "Aún no hay días jugados.")); return; }
   if (!dias.has(estado.diaPasado)) estado.diaPasado = orden[orden.length - 1];
   const corto = new Intl.DateTimeFormat("es-ES", { weekday: "short", day: "numeric", month: "numeric" });
@@ -736,7 +831,7 @@ document.getElementById("form-clave").onsubmit = ev => {
   document.getElementById("caja-olvidar").hidden = false;
   document.getElementById("dialogo-clave").close();
   const p = pendienteClave; pendienteClave = null;
-  if (p) confirmar(p.m, p.idFoco);
+  if (p) (p.accion || (() => confirmar(p.m, p.idFoco)))();
 };
 
 document.getElementById("sello").textContent = "Temporada " + D.temporada + " · actualizado " + fmtDia.format(new Date(D.generado)) + ", " + fmtHora.format(new Date(D.generado));
