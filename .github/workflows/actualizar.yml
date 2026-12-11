@@ -105,8 +105,11 @@ jobs:
           else
             sleep 780
           fi
-          otras=$(gh run list -R "$REPO" -w actualizar.yml -L 20 --json databaseId,status \
-            --jq "[.[] | select(.databaseId != ${{ github.run_id }}) | select(.status != \"completed\")] | length")
+          # Solo cuentan las de la última hora y media: GitHub dejó una "en cola" para siempre (7-12-2026)
+          # y la cadena estuvo parada cuatro días creyendo que había otra en marcha.
+          desde=$(date -u -d '90 minutes ago' +%Y-%m-%dT%H:%M:%SZ)
+          otras=$(gh run list -R "$REPO" -w actualizar.yml -L 20 --json databaseId,status,createdAt \
+            --jq "[.[] | select(.databaseId != ${{ github.run_id }}) | select(.status != \"completed\") | select(.createdAt > \"$desde\")] | length")
           if [ "$otras" -gt 0 ]; then
             echo "Ya hay $otras ejecución(es) en marcha: no se lanza otra."
             exit 0
