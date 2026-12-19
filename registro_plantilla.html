@@ -105,6 +105,10 @@ h1 { font-size: 38px; line-height: 1; font-weight: 700; }
 .cuota input { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 5px; padding: 3px 6px; width: 5.5em; }
 .cuota input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .cuota b { color: var(--fg); }
+.cuota .minima { flex-basis: 100%; }
+.juicio { font-weight: 600; }
+.juicio.si { color: var(--accent); }
+.juicio.no { color: var(--bad); }
 dialog { width: min(480px, calc(100vw - 32px)); padding: 20px; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
 dialog::backdrop { background: rgba(0, 0, 0, .45); }
 dialog h3 { font-size: 22px; font-weight: 700; margin-bottom: 6px; }
@@ -155,6 +159,7 @@ td.detalle { white-space: normal; text-align: left; background: var(--bg); paddi
       <h3>Cómo se lee</h3>
       <p><span class="tarjeta" style="vertical-align:-2px"></span> marca al equipo que vio la primera amarilla, con su minuto. Va en amarillo solo lo que pasó de verdad. En los partidos que se están jugando sale en cuanto ocurre, junto al marcador.</p>
       <p>La barra verde es el equipo más probable antes del partido. Los porcentajes no suman 100 porque una pequeña parte de los partidos acaba sin amarillas. Si pasa eso, o si los dos equipos ven la primera a la vez, cuenta como fallo. Una roja directa antes de cualquier amarilla cuenta como primera tarjeta, igual que en las casas de apuestas.</p>
+      <p>En los pronósticos de 58 % o más, la cuota mínima sale de lo que ha acertado cada tramo en temporadas pasadas. El 👍 dice que el precio compensa a la larga, no que la apuesta vaya a salir. Las cuotas no se usan en el pronóstico.</p>
     </div>
     <div>
       <h3>Cómo se calcula</h3>
@@ -327,6 +332,18 @@ async function guardarCuota(m, texto, idFoco) {
   estado.guardandoCuota = null; estado.foco = idFoco; pintar();
 }
 
+// Cuota a partir de la cual merece la pena, según lo que ha acertado de verdad cada tramo en tres temporadas de liga
+// (descontando los partidos sin tarjeta). En copas, selecciones y Bundesliga, donde el modelo rinde menos,
+// se pide la que sale del propio porcentaje, que es más exigente.
+function cuotaMinima(m) {
+  const p = Math.max(m.pl, m.pv), comp = D.comps[m.c];
+  if (COPAS.has(comp) || comp === "Bundesliga") return Math.ceil(10000 / p) / 100;
+  const r = Math.round(p);
+  return r >= 66 ? 1.41 : r >= 60 ? 1.54 : 1.64;
+}
+const merece = (m, q) => q > cuotaMinima(m);
+const leerCuota = t => { const q = Number(t.trim().replace(",", ".")); return q > 1 && q < 50 ? q : null; };
+
 function cajaCuota(m) {
   const k = claveP(m), q = cuotaDe(m), fav = m.pl >= m.pv ? m.l : m.v;
   const caja = el("div", "cuota"), id = "cuota-" + D.partidos.indexOf(m);
@@ -334,13 +351,21 @@ function cajaCuota(m) {
   etiqueta.htmlFor = id;
   const inp = el("input"); inp.id = id; inp.inputMode = "decimal"; inp.autocomplete = "off"; inp.placeholder = "1,85";
   inp.value = estado.borradorCuota && estado.borradorCuota.k === k ? estado.borradorCuota.v : (q ? fmtCuota(q) : "");
-  inp.oninput = () => { estado.borradorCuota = { k, v: inp.value }; };
+  const juicio = el("span", "juicio"); juicio.setAttribute("role", "status");
+  const juzgar = () => {
+    const v = leerCuota(inp.value);
+    juicio.className = "juicio" + (v === null ? "" : merece(m, v) ? " si" : " no");
+    juicio.textContent = v === null ? "" : merece(m, v) ? "👍 Merece la pena" : "👎 No merece la pena";
+  };
+  juzgar();
+  inp.oninput = () => { estado.borradorCuota = { k, v: inp.value }; juzgar(); };
   const guardando = estado.guardandoCuota === k;
   const b = el("button", "accion" + (q && !inp.value ? " secundaria" : ""), guardando ? "Guardando…" : "Guardar");
   b.type = "button"; b.disabled = guardando;
   b.onclick = () => { estado.borradorCuota = null; guardarCuota(m, inp.value, id); };
   inp.onkeydown = e => { if (e.key === "Enter") b.click(); };
-  caja.append(etiqueta, inp, b);
+  caja.append(etiqueta, inp, b, juicio);
+  if (m.s !== "fin") caja.append(el("span", "minima", "Merece la pena si pagan más de " + fmtCuota(cuotaMinima(m))));
   if (q && m.s === "fin" && conPrediccion(m)) {
     const g = acierta(m) ? q - 1 : -1;
     caja.append(el("span", "", "Resultado con 1 € apostado: "), el("b", "", (g >= 0 ? "+" : "") + g.toFixed(2).replace(".", ",") + " €"));
@@ -482,7 +507,7 @@ function filaPartido(m, conComp) {
     else if (conPrediccion(m)) etq.append(acierta(m) ? el("span", "etiqueta ok", "Acertó") : el("span", "etiqueta mal", "Falló"));
   } else if (m.s === "juego" && m.gl !== undefined) etq.append(el("span", "etiqueta", "Aún sin amarillas"));
   else if (m.s === "sin_datos") etq.append(el("span", "etiqueta", "Sin datos de tarjetas"));
-  if (conCuotaPosible(m) && cuotaDe(m)) etq.append(el("span", "etiqueta elegida", "Cuota " + fmtCuota(cuotaDe(m))));
+  if (conCuotaPosible(m) && cuotaDe(m)) etq.append(el("span", "etiqueta elegida", "Cuota " + fmtCuota(cuotaDe(m)) + (merece(m, cuotaDe(m)) ? " 👍" : " 👎")));
   if (etq.childNodes.length) pie.append(etq);
   if (conCuotaPosible(m) && (m.s !== "aplazado")) pie.append(cajaCuota(m));
   c.append(pie);
