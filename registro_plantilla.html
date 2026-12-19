@@ -82,6 +82,8 @@ h1 { font-size: 38px; line-height: 1; font-weight: 700; }
 .corta.acierto, .partido.acierto { background: var(--ok-bg); border-color: var(--ok); }
 .corta.fallo, .partido.fallo { background: var(--bad-bg); border-color: var(--bad); }
 .corta.acierto small, .corta.fallo small, .corta.acierto .gris, .corta.fallo .gris { color: var(--fg); }
+.oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.corta, .partido { position: relative; }
 .lista > .partido { grid-column: 1 / -1; }
 .cerrar { justify-self: center; font-size: 12.5px; color: var(--muted); padding: 2px 10px; }
 .partido { min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: grid; gap: 7px; }
@@ -507,7 +509,7 @@ function filaPartido(m, conComp) {
   const ab = el("span", "abajo");
   const hora = m.s === "fin" ? m.gl + "–" + m.gv : m.s === "juego" ? "En juego" : m.s === "aplazado" ? "Aplazado" : fmtHora.format(new Date(m.f));
   ab.append(el("span", "gris", hora));
-  if (conPrediccion(m) && (m.s === "fin" || (m.s === "juego" && m.pr))) ab.append(acierta(m) ? el("span", "bien", "Acertó") : el("span", "mala", "Falló"));
+  if (conPrediccion(m) && (m.s === "fin" || (m.s === "juego" && m.pr))) ab.append(el("span", "oculto", acierta(m) ? "Acertó" : "Falló"));
   else if (conPrediccion(m) && m.s !== "aplazado") {
     // Por debajo del 58 % solo el número: no hay cuotas apuntadas para saber si suelen pagar más
     const dedo = rentable(m) ? "👍 " : conCuotaPosible(m) ? "👎 " : "", n = el("span", rentable(m) ? "bien" : "gris", dedo + "+" + fmtCuota(cuotaMinima(m)));
@@ -562,14 +564,14 @@ function detallePartido(m, conComp) {
   else if (m.b !== undefined && m.elegido) etq.append(el("span", "etiqueta", "Sin confirmar"));
   if (m.xi && m.s !== "fin") etq.append(el("span", "etiqueta", "Con once titular"));
   if (m.s === "fin") {
-    if (conPrediccion(m) && (!m.pr || m.e)) etq.append(el("span", "etiqueta mal", m.pr ? "Falló · las dos a la vez" : "Falló · sin amarillas"));
+    if (conPrediccion(m) && (!m.pr || m.e)) etq.append(el("span", "etiqueta mal", m.pr ? "Las dos a la vez" : "Sin amarillas"));
     else if (!m.pr) etq.append(el("span", "etiqueta", "Sin amarillas"));
     else if (m.e) etq.append(el("span", "etiqueta", "Las dos a la vez"));
-    else if (conPrediccion(m)) etq.append(acierta(m) ? el("span", "etiqueta ok", "Acertó") : el("span", "etiqueta mal", "Falló"));
+    else if (conPrediccion(m)) etq.append(el("span", "oculto", acierta(m) ? "Acertó" : "Falló"));
   } else if (m.s === "juego" && m.pr) {
     // La primera amarilla ya no cambia aunque el partido siga
-    if (m.e) etq.append(el("span", conPrediccion(m) ? "etiqueta mal" : "etiqueta", conPrediccion(m) ? "Falló · las dos a la vez" : "Las dos a la vez"));
-    else if (conPrediccion(m)) etq.append(acierta(m) ? el("span", "etiqueta ok", "Acertó") : el("span", "etiqueta mal", "Falló"));
+    if (m.e) etq.append(el("span", conPrediccion(m) ? "etiqueta mal" : "etiqueta", conPrediccion(m) ? "Las dos a la vez" : "Las dos a la vez"));
+    else if (conPrediccion(m)) etq.append(el("span", "oculto", acierta(m) ? "Acertó" : "Falló"));
   } else if (m.s === "juego" && m.gl !== undefined) etq.append(el("span", "etiqueta", "Aún sin amarillas"));
   else if (m.s === "sin_datos") etq.append(el("span", "etiqueta", "Sin datos de tarjetas"));
   if (conCuotaPosible(m) && cuotaDe(m)) etq.append(el("span", "etiqueta elegida", "Cuota " + fmtCuota(cuotaDe(m)) + (merece(m, cuotaDe(m)) ? " 👍" : " 👎")));
