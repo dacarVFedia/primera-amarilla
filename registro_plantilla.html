@@ -105,7 +105,12 @@ h1 { font-size: 38px; line-height: 1; font-weight: 700; }
 .cuota input { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 5px; padding: 3px 6px; width: 5.5em; }
 .cuota input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .cuota b { color: var(--fg); }
-.cuota .minima { flex-basis: 100%; }
+.valor { flex-basis: 100%; display: grid; gap: 4px; }
+.veredicto { font-size: 13px; }
+.veredicto.si b { color: var(--accent); }
+.veredicto.no b { color: var(--muted); }
+.valor summary { cursor: pointer; width: fit-content; font-size: 12.5px; color: var(--muted); padding: 3px 0; }
+.valor summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .juicio { font-weight: 600; }
 .juicio.si { color: var(--accent); }
 .juicio.no { color: var(--bad); }
@@ -159,7 +164,7 @@ td.detalle { white-space: normal; text-align: left; background: var(--bg); paddi
       <h3>Cómo se lee</h3>
       <p><span class="tarjeta" style="vertical-align:-2px"></span> marca al equipo que vio la primera amarilla, con su minuto. Va en amarillo solo lo que pasó de verdad. En los partidos que se están jugando sale en cuanto ocurre, junto al marcador.</p>
       <p>La barra verde es el equipo más probable antes del partido. Los porcentajes no suman 100 porque una pequeña parte de los partidos acaba sin amarillas. Si pasa eso, o si los dos equipos ven la primera a la vez, cuenta como fallo. Una roja directa antes de cualquier amarilla cuenta como primera tarjeta, igual que en las casas de apuestas.</p>
-      <p>En los pronósticos de 58 % o más, la cuota mínima sale de lo que ha acertado cada tramo en temporadas pasadas. El 👍 dice que el precio compensa a la larga, no que la apuesta vaya a salir. Las cuotas no se usan en el pronóstico.</p>
+      <p>En los pronósticos de 58 % o más, la cuota mínima sale de lo que ha acertado cada tramo en temporadas pasadas. El 👍 sale en ligas a partir del 60 %, menos en la Bundesliga, porque ahí lo que suelen pagar supera ese mínimo. No mira la cuota de cada partido: compruébala. Y dice que compensa a la larga, no que la apuesta vaya a salir. Las cuotas no se usan en el pronóstico.</p>
     </div>
     <div>
       <h3>Cómo se calcula</h3>
@@ -342,6 +347,10 @@ function cuotaMinima(m) {
   return r >= 66 ? 1.41 : r >= 60 ? 1.54 : 1.64;
 }
 const merece = (m, q) => q > cuotaMinima(m);
+// Sin saber la cuota: las apuntadas hasta el 19-12-2026 pagaban de media 1,63 en 60-66 % (mínimo 1,54), 1,51 en
+// 66 % o más (mínimo 1,41) y 1,64 en 58-60 % (justo el mínimo, no deja margen).
+const rentable = m => conCuotaPosible(m) && !COPAS.has(D.comps[m.c]) && D.comps[m.c] !== "Bundesliga"
+  && Math.round(Math.max(m.pl, m.pv)) >= 60;
 const leerCuota = t => { const q = Number(t.trim().replace(",", ".")); return q > 1 && q < 50 ? q : null; };
 
 function cajaCuota(m) {
@@ -365,7 +374,6 @@ function cajaCuota(m) {
   b.onclick = () => { estado.borradorCuota = null; guardarCuota(m, inp.value, id); };
   inp.onkeydown = e => { if (e.key === "Enter") b.click(); };
   caja.append(etiqueta, inp, b, juicio);
-  if (m.s !== "fin") caja.append(el("span", "minima", "Merece la pena si pagan más de " + fmtCuota(cuotaMinima(m))));
   if (q && m.s === "fin" && conPrediccion(m)) {
     const g = acierta(m) ? q - 1 : -1;
     caja.append(el("span", "", "Resultado con 1 € apostado: "), el("b", "", (g >= 0 ? "+" : "") + g.toFixed(2).replace(".", ",") + " €"));
@@ -373,7 +381,17 @@ function cajaCuota(m) {
   if (estado.errorCuota && estado.errorCuota.k === k) {
     const aviso = el("span", "aviso-arb", estado.errorCuota.texto); aviso.setAttribute("role", "alert"); caja.append(aviso);
   }
-  return caja;
+  const todo = el("div", "valor");
+  if (m.s !== "fin") {
+    const si = rentable(m), l = el("div", "veredicto " + (si ? "si" : "no"));
+    l.append(el("b", "", si ? "👍 Suele ser rentable" : "👎 No suele ser rentable"),
+      el("span", "", " · apuesta solo si pagan más de " + fmtCuota(cuotaMinima(m))));
+    todo.append(l);
+  }
+  const pliegue = el("details"); pliegue.open = !!q || estado.foco === id || (estado.errorCuota || {}).k === k;
+  pliegue.append(el("summary", "", q ? "Cuota apuntada" : "Apuntar cuota (opcional)"), caja);
+  todo.append(pliegue);
+  return todo;
 }
 
 // Beneficio de las apuestas con cuota apuntada (1 € a cada una, al equipo que daba el modelo)
@@ -703,7 +721,7 @@ function vistaProximos(cont) {
   cont.append(t);
   const ctl = el("div", "controles");
   const seg1 = el("div", "segmentos");
-  for (const [txt, val] of [["Todos", false], ["60 % o más", true]]) {
+  for (const [txt, val] of [["Todos", false], ["60 % o más", true], ["👍 Rentables", "si"]]) {
     const b = el("button", "", txt); b.setAttribute("aria-pressed", estado.filtroAlto === val);
     b.onclick = () => { estado.filtroAlto = val; pintar(); }; seg1.append(b);
   }
@@ -713,8 +731,9 @@ function vistaProximos(cont) {
     b.onclick = () => { estado.ordenProb = val; pintar(); }; seg2.append(b);
   }
   ctl.append(seg1, seg2); cont.append(ctl);
-  if (estado.filtroAlto) lista = lista.filter(m => conPrediccion(m) && Math.max(m.pl, m.pv) >= 60);
-  if (!lista.length) { cont.append(el("div", "vacio", estado.filtroAlto ? "Ningún partido llega al 60 %. Prueba con Todos." : "No hay partidos en las próximas tres semanas.")); return; }
+  if (estado.filtroAlto === "si") lista = lista.filter(rentable);
+  else if (estado.filtroAlto) lista = lista.filter(m => conPrediccion(m) && Math.max(m.pl, m.pv) >= 60);
+  if (!lista.length) { cont.append(el("div", "vacio", estado.filtroAlto ? (estado.filtroAlto === "si" ? "Ahora no hay ninguno que suela ser rentable. Prueba con Todos." : "Ningún partido llega al 60 %. Prueba con Todos.") : "No hay partidos en las próximas tres semanas.")); return; }
   const caja = el("div", "lista");
   const prob = m => conPrediccion(m) ? Math.max(m.pl, m.pv) : 0;
   const orden = [...lista].sort((a, b) => diaDe(a) - diaDe(b) || (estado.ordenProb ? prob(b) - prob(a) : 0) || new Date(a.f) - new Date(b.f));
