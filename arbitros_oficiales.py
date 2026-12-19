@@ -26,7 +26,7 @@ import amarillas as am
 
 AGENTE = "Mozilla/5.0 (compatible; primera-amarilla/1.0; +https://dacarvfedia.github.io/primera-amarilla/)"
 DURACION_CACHE = 3600
-ARCHIVO_CACHE = "arbitros_oficiales_v2.json"  # v2: la lectura de la DFB de v1 tenía partidos de Regionalliga
+ARCHIVO_CACHE = "arbitros_oficiales_v3.json"  # cambia de número cuando cambia la forma de leer
 
 
 def _get(url, binario=False):
@@ -95,7 +95,7 @@ def ligue_1(jornadas):
 
 def laliga(_jornadas):
     lista = _get("https://rfef.es/es/noticias/competiciones-masculinas/primera-division")
-    articulos = sorted(set(re.findall(r'href="(/es/noticias/designaciones-estos-son-los-arbitros-para-[^"]+)"', lista)))
+    articulos = list(dict.fromkeys(re.findall(r'href="(/es/noticias/designaciones-estos-son-los-arbitros-para-[^"]+)"', lista)))
     salida = []
     for art in articulos[:8]:
         try:
@@ -117,48 +117,42 @@ def laliga(_jornadas):
     return salida
 
 
-MESES_NL = {m: i for i, m in enumerate(("januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus",
-                                         "september", "oktober", "november", "december"), 1)}
-
-
 def eredivisie(_jornadas):
+    """El PDF mezcla columnas y divisiones al leerlo, así que se toman todas las líneas "Local - Visitante Árbitro":
+    al unirlas con el calendario solo valen las de los dos equipos de un partido de la Eredivisie."""
     cat = _get("https://www.knvb.nl/knvb_node/categorie/scheidsrechters/aanstellingen")
     ids = sorted({(int(i), u) for u, i in re.findall(r'href="(/nieuws/scheidsrechters/aanstellingen/(\d+)/[^"]+)"', cat)}, reverse=True)
-    pdfs = []
-    for _, u in ids[:6]:
+    pdfs = {}
+    for _, u in ids[:8]:
         try:
             pagina = _get("https://www.knvb.nl" + u)
         except Exception:
             continue
-        pdfs += [p for p in re.findall(r'href="(/downloads/bestand/\d+/aanstellingen[^"]*)"', pagina) if p not in pdfs]
+        # La dirección ha cambiado alguna vez: /downloads/bestand/N/... y /downloads/sites/bestand/knvb/N/...
+        for enlace, n in re.findall(r'href="(/downloads/[^"]*?/(\d+)/aanstelling[^"]*)"', pagina):
+            pdfs[int(n)] = enlace
         if pdfs:
             break
-    salida = []
-    for p in pdfs[:2]:
-        texto = _pdf("https://www.knvb.nl" + p)
-        dentro, dia = False, None
+    salida, error = [], None
+    for n in sorted(pdfs, reverse=True)[:2]:
+        try:
+            texto = _pdf("https://www.knvb.nl" + pdfs[n])
+        except Exception as e:
+            error = e
+            continue
         for linea in (x.strip() for x in texto.splitlines()):
-            if "Eredivisie" in linea:
-                dentro = True
-                continue
-            if dentro and (linea.startswith("Wnr") or linea.startswith("Competitie")):
-                dentro = False
-            if not dentro:
-                continue
-            f = re.match(r"(?:maandag|dinsdag|woensdag|donderdag|vrijdag|zaterdag|zondag) (\d+) (\w+) (\d{4})", linea)
-            if f and f.group(2) in MESES_NL:
-                dia = f"{f.group(3)}-{MESES_NL[f.group(2)]:02d}-{int(f.group(1)):02d}"
-                continue
             m = re.match(r"(.+?) - (.+?)\s((?:mevr\.?\s)?(?:[A-Z]{1,2}\.)+[A-Z]?\.?\s?\S.*)$", linea)
-            if m and dia:
-                salida.append({"l": m.group(1), "v": m.group(2), "a": re.sub(r"^mevr\.?\s", "", m.group(3)), "dia": dia})
+            if m and "Jong " not in linea:  # los filiales juegan en segunda
+                salida.append({"l": m.group(1), "v": m.group(2), "a": re.sub(r"^mevr\.?\s", "", m.group(3))})
+    if not salida and error:
+        raise error
     return salida
 
 
 ARCHIVO_PREMIER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "premier_articulos.txt")
 
 
-def premier(_jornadas):
+def premier(jornadas):
     """Artículos oficiales "Premier League referee appointments" cuyos enlaces están en premier_articulos.txt
     (la web no tiene un índice abierto para encontrarlos solos). Cada grupo de árbitros va precedido por la ficha
     del partido (data-match-reference); los equipos salen del título de la página pública del partido."""
@@ -168,12 +162,19 @@ def premier(_jornadas):
     except OSError:
         return []
     salida = []
-    for url in enlaces[-3:]:  # solo los últimos: los viejos ya no tienen partidos por jugar
-        pagina = _get(url)
-        for ref, arbitro in re.findall(r'data-match-reference="(\d+)".*?Referee:\s*</strong>\s*([^<]+?)\.?\s*<', pagina, re.S):
+    for url in enlaces:
+        n = re.search(r"matchweek-(\d+)", url)
+        if n and int(n.group(1)) not in jornadas:
+            continue
+        # Un trozo por partido; dentro, "Referee: Nombre." con las etiquetas donde sea
+        trozos = re.split(r'data-match-reference="(\d+)"', _get(url))
+        for ref, trozo in zip(trozos[1::2], trozos[2::2]):
+            a = re.search(r"\bReferee\s*:\s*(.+?)\s*\.(?:\s|$)", re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", "", trozo))))
+            if not a:
+                continue
             m = re.search(r"<title>\s*(.+?) vs (.+?) Match", _get(f"https://www.premierleague.com/en/match/{ref}"))
             if m:
-                salida.append({"l": html.unescape(m.group(1)), "v": html.unescape(m.group(2)), "a": arbitro.strip()})
+                salida.append({"l": html.unescape(m.group(1)), "v": html.unescape(m.group(2)), "a": a.group(1)})
     return salida
 
 
@@ -189,6 +190,7 @@ def _fichas_nombre(nombre):
 
 def nombre_modelo(nombre, conocidos):
     """El nombre con el que el modelo conoce al árbitro, o el de la fuente si no se reconoce con seguridad."""
+    nombre = " ".join(re.sub(r"\(.*?\)", " ", nombre).split())
     f = _fichas_nombre(nombre)
     if not f:
         return nombre
@@ -198,7 +200,8 @@ def nombre_modelo(nombre, conocidos):
         comun = len(set(f) & set(fc))
         # Vale si comparten el apellido de la fuente (su última palabra) o al menos dos palabras
         if comun and (f[-1] in fc or comun >= 2):
-            nota = comun + (f[-1] == fc[-1])
+            # Menos que una palabra entera: mismo apellido al final, o nombre abreviado (Josh / Joshua)
+            nota = comun + 0.5 * (f[-1] == fc[-1]) + 0.25 * (len(f) > 1 and f[0][:3] == fc[0][:3])
             if nota > nota_max:
                 mejores, nota_max = [c], nota
             elif nota == nota_max:
@@ -212,14 +215,25 @@ APODOS = {"losc": "lille"}  # nombres de la fuente que no se parecen a los del c
 
 
 def _equipo(nombre):
-    s = am._simple(nombre)
-    return APODOS.get(s, nombre)
+    nombre = re.sub(r"\b(\w)\.(?=\w\.)", r"\1", nombre)  # "N.E.C." -> "NEC."
+    return APODOS.get(am._simple(nombre), nombre)
+
+
+def _en_linea(equipo, linea):
+    """El equipo aparece en una línea que trae los dos juntos (con todas sus palabras si son todas genéricas: Real Madrid)."""
+    palabras = set(am._simple(linea).split())
+    fichas = am._fichas(equipo) - {"cf", "fc"}
+    return len(fichas & palabras) / max(len(fichas), 1)
 
 
 def _encaja(d, c):
+    """Cuánto se parecen, de 0 a 2. Hacen falta los dos equipos: con uno solo, "Club Atlético Osasuna" pasaba por
+    el Atlético de Madrid y "Eintracht Norderstedt" por el Eintracht de Fráncfort."""
     if "lv" in d:
-        return am.parecido(c["local"], d["lv"]) + am.parecido(c["visitante"], d["lv"])
-    return am.parecido(c["local"], _equipo(d["l"])) + am.parecido(c["visitante"], _equipo(d["v"]))
+        l, v = _en_linea(c["local"], d["lv"]), _en_linea(c["visitante"], d["lv"])
+    else:
+        l, v = am.parecido(c["local"], _equipo(d["l"])), am.parecido(c["visitante"], _equipo(d["v"]))
+    return l + v if min(l, v) >= 0.5 else 0.0
 
 
 def poner(calendarios, conocidos, ahora, carpeta_cache, fallos):
@@ -247,7 +261,9 @@ def poner(calendarios, conocidos, ahora, carpeta_cache, fallos):
                 guardado[comp] = g
             except Exception as e:  # una fuente caída no debe tumbar la página
                 fallos.append(f"Árbitros oficiales {comp}: {e}")
-                continue
+                print(f"Aviso: no se han podido leer los árbitros de {comp}: {e}")
+                if not g:
+                    continue
         for c in proximos[comp]:
             dia = am_fecha(c["fecha"]).date()
             mejor, nota = None, 0.0
@@ -257,9 +273,7 @@ def poner(calendarios, conocidos, ahora, carpeta_cache, fallos):
                 n = _encaja(d, c)
                 if n > nota:
                     mejor, nota = d, n
-            # Con la fecha confirmada basta con reconocer un equipo (cada uno juega una vez ese día);
-            # sin fecha hacen falta los dos, porque la fuente puede traer filiales u otras categorías
-            if mejor and (nota >= 1.5 or (nota >= 1 and mejor.get("dia"))):
+            if mejor:
                 c["arbitro"] = nombre_modelo(mejor["a"], conocidos)
                 c["oficial"] = True
                 puestos += 1
