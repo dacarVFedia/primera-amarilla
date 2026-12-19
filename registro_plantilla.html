@@ -70,7 +70,17 @@ h1 { font-size: 38px; line-height: 1; font-weight: 700; }
 .dia { font: 600 17px/1.2 var(--display); color: var(--muted); grid-column: 1 / -1; padding-top: 6px; }
 .dia::first-letter { text-transform: uppercase; }
 
-.lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); gap: 10px; }
+.lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(calc(50% - 4px), 220px), 1fr)); gap: 8px; }
+.corta { min-width: 0; text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; display: grid; align-content: start; gap: 3px; }
+.corta:hover { border-color: var(--accent); }
+.corta .quien { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.corta .quien b { min-width: 0; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
+.corta .quien strong { font: 700 22px/1 var(--display); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.corta small { font-size: 12.5px; line-height: 1.3; color: var(--muted); }
+.corta .abajo { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.corta .bien { color: var(--ok); } .corta .mala { color: var(--bad); } .corta .gris { color: var(--muted); font-weight: 400; }
+.lista > .partido { grid-column: 1 / -1; }
+.cerrar { justify-self: center; font-size: 12.5px; color: var(--muted); padding: 2px 10px; }
 .partido { min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: grid; gap: 7px; }
 .enfrentamiento { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 10px; align-items: center; }
 .equipo { min-width: 0; display: flex; align-items: center; gap: 6px; font-weight: 500; line-height: 1.2; }
@@ -164,7 +174,7 @@ td.detalle { white-space: normal; text-align: left; background: var(--bg); paddi
       <h3>Cómo se lee</h3>
       <p><span class="tarjeta" style="vertical-align:-2px"></span> marca al equipo que vio la primera amarilla, con su minuto. Va en amarillo solo lo que pasó de verdad. En los partidos que se están jugando sale en cuanto ocurre, junto al marcador.</p>
       <p>La barra verde es el equipo más probable antes del partido. Los porcentajes no suman 100 porque una pequeña parte de los partidos acaba sin amarillas. Si pasa eso, o si los dos equipos ven la primera a la vez, cuenta como fallo. Una roja directa antes de cualquier amarilla cuenta como primera tarjeta, igual que en las casas de apuestas.</p>
-      <p>En los pronósticos de 58 % o más, la cuota mínima sale de lo que ha acertado cada tramo en temporadas pasadas. El número con + es esa cuota mínima: apuesta solo si pagan más. El 👍 sale en ligas a partir del 60 %, menos en la Bundesliga, porque ahí lo que suelen pagar supera ese mínimo. No mira la cuota de cada partido: compruébala. Y dice que compensa a la larga, no que la apuesta vaya a salir. Las cuotas no se usan en el pronóstico.</p>
+      <p>El número con + es la cuota mínima: apuesta solo si pagan más. Desde el 58 % sale de lo que ha acertado cada tramo en temporadas pasadas; por debajo, del propio porcentaje. El 👍 sale en ligas a partir del 60 %, menos en la Bundesliga, porque ahí lo que suelen pagar supera ese mínimo. No mira la cuota de cada partido: compruébala. Y dice que compensa a la larga, no que la apuesta vaya a salir. Las cuotas no se usan en el pronóstico.</p>
     </div>
     <div>
       <h3>Cómo se calcula</h3>
@@ -313,7 +323,7 @@ D.partidos.forEach(m => { const k = claveP(m); if (k in cuotasLocales && cuotasL
 const guardarCuotasLocales = () => { try { localStorage.setItem("registro-cuotas", JSON.stringify(cuotasLocales)); } catch (e) {} };
 guardarCuotasLocales();
 const cuotaDe = m => { const k = claveP(m); return k in cuotasLocales ? cuotasLocales[k] : (m.q || null); };
-const conCuotaPosible = m => conPrediccion(m) && Math.max(m.pl, m.pv) >= UMBRAL_CUOTA;
+const conCuotaPosible = m => conPrediccion(m) && Math.round(Math.max(m.pl, m.pv)) >= UMBRAL_CUOTA;
 const fmtCuota = q => q.toFixed(2).replace(".", ",");
 
 async function guardarCuota(m, texto, idFoco) {
@@ -342,8 +352,8 @@ async function guardarCuota(m, texto, idFoco) {
 // se pide la que sale del propio porcentaje, que es más exigente.
 function cuotaMinima(m) {
   const p = Math.max(m.pl, m.pv), comp = D.comps[m.c];
-  if (COPAS.has(comp) || comp === "Bundesliga") return Math.ceil(10000 / p) / 100;
   const r = Math.round(p);
+  if (r < UMBRAL_CUOTA || COPAS.has(comp) || comp === "Bundesliga") return Math.ceil(10000 / p) / 100;
   return r >= 66 ? 1.41 : r >= 60 ? 1.54 : 1.64;
 }
 const merece = (m, q) => q > cuotaMinima(m);
@@ -472,7 +482,38 @@ function resumenAcierto(lista) {
   return { n: ev.length, ok: ev.filter(acierta).length, nAlto: altos.length, okAlto: altos.filter(acierta).length };
 }
 
+// Tarjeta corta: el equipo con más probabilidad, su porcentaje y el árbitro. Al tocarla se abre la completa.
+const abiertos = new Set();
 function filaPartido(m, conComp) {
+  const k = claveP(m);
+  const cambiar = () => { if (!abiertos.delete(k)) abiertos.add(k); estado.foco = "p-" + D.partidos.indexOf(m); pintar(); };
+  if (abiertos.has(k)) {
+    const c = detallePartido(m, conComp), b = el("button", "cerrar", "Cerrar");
+    b.type = "button"; b.id = "p-" + D.partidos.indexOf(m); b.onclick = cambiar; c.append(b);
+    return c;
+  }
+  const t = el("button", "corta"); t.type = "button"; t.id = "p-" + D.partidos.indexOf(m); t.onclick = cambiar;
+  t.setAttribute("aria-expanded", "false");
+  const favL = m.pl >= m.pv, quien = el("span", "quien");
+  if (conPrediccion(m)) quien.append(el("b", "", favL ? m.l : m.v), el("strong", "", Math.round(Math.max(m.pl, m.pv)) + " %"));
+  else quien.append(el("b", "", m.l + " – " + m.v));
+  const arb = m.b !== undefined ? m.elegido : (m.a || m.cf);
+  t.append(quien, el("small", "", arb || "Árbitro sin publicar"));
+  const ab = el("span", "abajo");
+  const hora = m.s === "fin" ? m.gl + "–" + m.gv : m.s === "juego" ? "En juego" : m.s === "aplazado" ? "Aplazado" : fmtHora.format(new Date(m.f));
+  ab.append(el("span", "gris", hora));
+  if (conPrediccion(m) && (m.s === "fin" || (m.s === "juego" && m.pr))) ab.append(acierta(m) ? el("span", "bien", "Acertó") : el("span", "mala", "Falló"));
+  else if (conPrediccion(m) && m.s !== "aplazado") {
+    // Por debajo del 58 % solo el número: no hay cuotas apuntadas para saber si suelen pagar más
+    const dedo = rentable(m) ? "👍 " : conCuotaPosible(m) ? "👎 " : "", n = el("span", rentable(m) ? "bien" : "gris", dedo + "+" + fmtCuota(cuotaMinima(m)));
+    n.title = "Apuesta solo si pagan más de " + fmtCuota(cuotaMinima(m)); ab.append(n);
+  }
+  else if (!conPrediccion(m)) ab.append(el("span", "gris", "Sin pronóstico"));
+  t.append(ab);
+  return t;
+}
+
+function detallePartido(m, conComp) {
   const c = el("article", "partido");
   const enf = el("div", "enfrentamiento");
   const conMarcador = m.s === "fin" || (m.s === "juego" && m.gl !== undefined);
@@ -631,7 +672,7 @@ function tabla(cont, clave, columnas, filas, porDefecto, detalle) {
     if (abierta) {
       const de = el("tr"), td = el("td", "detalle"); td.colSpan = columnas.length;
       const li = el("div", "lista");
-      detalle(f).forEach(m => li.append(filaPartido(m)));
+      detalle(f).forEach(m => li.append(detallePartido(m)));
       td.append(li); de.append(td); cu.append(de);
     }
   }
