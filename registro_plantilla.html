@@ -105,8 +105,8 @@ h1 { font-size: 38px; line-height: 1; font-weight: 700; }
 .cuota input { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 5px; padding: 3px 6px; width: 5.5em; }
 .cuota input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .cuota b { color: var(--fg); }
-.valor { flex-basis: 100%; display: grid; gap: 4px; }
-.veredicto { font-size: 13px; }
+.valor { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; }
+.veredicto { font-size: 14px; font-variant-numeric: tabular-nums; }
 .veredicto.si b { color: var(--accent); }
 .veredicto.no b { color: var(--muted); }
 .valor summary { cursor: pointer; width: fit-content; font-size: 12.5px; color: var(--muted); padding: 3px 0; }
@@ -164,7 +164,7 @@ td.detalle { white-space: normal; text-align: left; background: var(--bg); paddi
       <h3>Cómo se lee</h3>
       <p><span class="tarjeta" style="vertical-align:-2px"></span> marca al equipo que vio la primera amarilla, con su minuto. Va en amarillo solo lo que pasó de verdad. En los partidos que se están jugando sale en cuanto ocurre, junto al marcador.</p>
       <p>La barra verde es el equipo más probable antes del partido. Los porcentajes no suman 100 porque una pequeña parte de los partidos acaba sin amarillas. Si pasa eso, o si los dos equipos ven la primera a la vez, cuenta como fallo. Una roja directa antes de cualquier amarilla cuenta como primera tarjeta, igual que en las casas de apuestas.</p>
-      <p>En los pronósticos de 58 % o más, la cuota mínima sale de lo que ha acertado cada tramo en temporadas pasadas. El 👍 sale en ligas a partir del 60 %, menos en la Bundesliga, porque ahí lo que suelen pagar supera ese mínimo. No mira la cuota de cada partido: compruébala. Y dice que compensa a la larga, no que la apuesta vaya a salir. Las cuotas no se usan en el pronóstico.</p>
+      <p>En los pronósticos de 58 % o más, la cuota mínima sale de lo que ha acertado cada tramo en temporadas pasadas. El número con + es esa cuota mínima: apuesta solo si pagan más. El 👍 sale en ligas a partir del 60 %, menos en la Bundesliga, porque ahí lo que suelen pagar supera ese mínimo. No mira la cuota de cada partido: compruébala. Y dice que compensa a la larga, no que la apuesta vaya a salir. Las cuotas no se usan en el pronóstico.</p>
     </div>
     <div>
       <h3>Cómo se calcula</h3>
@@ -364,7 +364,7 @@ function cajaCuota(m) {
   const juzgar = () => {
     const v = leerCuota(inp.value);
     juicio.className = "juicio" + (v === null ? "" : merece(m, v) ? " si" : " no");
-    juicio.textContent = v === null ? "" : merece(m, v) ? "👍 Merece la pena" : "👎 No merece la pena";
+    juicio.textContent = v === null ? "" : merece(m, v) ? "👍" : "👎";
   };
   juzgar();
   inp.oninput = () => { estado.borradorCuota = { k, v: inp.value }; juzgar(); };
@@ -384,12 +384,13 @@ function cajaCuota(m) {
   const todo = el("div", "valor");
   if (m.s !== "fin") {
     const si = rentable(m), l = el("div", "veredicto " + (si ? "si" : "no"));
-    l.append(el("b", "", si ? "👍 Suele ser rentable" : "👎 No suele ser rentable"),
-      el("span", "", " · apuesta solo si pagan más de " + fmtCuota(cuotaMinima(m))));
+    l.append(el("b", "", (si ? "👍" : "👎") + " +" + fmtCuota(cuotaMinima(m))));
+    l.title = (si ? "Suele ser rentable" : "No suele ser rentable") + ": apuesta solo si pagan más de " + fmtCuota(cuotaMinima(m));
+    l.setAttribute("role", "img"); l.setAttribute("aria-label", l.title);
     todo.append(l);
   }
   const pliegue = el("details"); pliegue.open = !!q || estado.foco === id || (estado.errorCuota || {}).k === k;
-  pliegue.append(el("summary", "", q ? "Cuota apuntada" : "Apuntar cuota (opcional)"), caja);
+  pliegue.append(el("summary", "", q ? "Cuota apuntada" : "Apuntar"), caja);
   todo.append(pliegue);
   return todo;
 }
