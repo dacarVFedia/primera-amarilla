@@ -6,6 +6,13 @@
 "am_l": 2,
 "am_v": 3
 },
+"401879285": {
+"primera": "V",
+"minuto": 45,
+"empate_primera": false,
+"am_l": 5,
+"am_v": 1
+},
 "401879277": {
 "primera": "V",
 "minuto": 68,
@@ -139,6 +146,13 @@
 "am_l": 4,
 "am_v": 4
 },
+"401879220": {
+"primera": "L",
+"minuto": 45,
+"empate_primera": false,
+"am_l": 3,
+"am_v": 1
+},
 "401878751": {
 "primera": "L",
 "minuto": 38,
@@ -152,6 +166,13 @@
 "empate_primera": false,
 "am_l": 1,
 "am_v": 2
+},
+"401878748": {
+"primera": "L",
+"minuto": 45,
+"empate_primera": false,
+"am_l": 2,
+"am_v": 3
 },
 "401878745": {
 "primera": "L",
@@ -202,13 +223,6 @@
 "am_l": 3,
 "am_v": 2
 },
-"401882898": {
-"primera": "L",
-"minuto": 16,
-"empate_primera": false,
-"am_l": 2,
-"am_v": 4
-},
 "401882894": {
 "primera": "V",
 "minuto": 45,
@@ -229,6 +243,13 @@
 "empate_primera": false,
 "am_l": 2,
 "am_v": 3
+},
+"401882883": {
+"primera": "V",
+"minuto": 45,
+"empate_primera": false,
+"am_l": 1,
+"am_v": 1
 },
 "401882879": {
 "primera": "L",
@@ -338,9 +359,10 @@
 "401882789": {
 "primera": "V",
 "minuto": 73,
-"empate_primera": true,
+"empate_primera": false,
 "am_l": 3,
-"am_v": 3
+"am_v": 3,
+"mismo_minuto": true
 },
 "401882787": {
 "primera": "L",
@@ -496,6 +518,13 @@
 "am_l": 3,
 "am_v": 0
 },
+"401876383": {
+"primera": "V",
+"minuto": 90,
+"empate_primera": false,
+"am_l": 2,
+"am_v": 3
+},
 "401884804": {
 "primera": "L",
 "minuto": 45,
@@ -629,33 +658,12 @@
 "am_l": 2,
 "am_v": 4
 },
-"401874751": {
-"primera": "L",
-"minuto": 51,
-"empate_primera": false,
-"am_l": 3,
-"am_v": 1
-},
 "401874951": {
 "primera": "V",
 "minuto": 12,
 "empate_primera": false,
 "am_l": 3,
 "am_v": 1
-},
-"401874764": {
-"primera": "V",
-"minuto": 17,
-"empate_primera": false,
-"am_l": 2,
-"am_v": 1
-},
-"401874948": {
-"primera": "L",
-"minuto": 3,
-"empate_primera": false,
-"am_l": 1,
-"am_v": 4
 },
 "401874965": {
 "primera": "V",
@@ -706,13 +714,6 @@
 "am_l": 2,
 "am_v": 5
 },
-"401875007": {
-"primera": "V",
-"minuto": 38,
-"empate_primera": false,
-"am_l": 4,
-"am_v": 6
-},
 "401874766": {
 "primera": "V",
 "minuto": 61,
@@ -754,6 +755,14 @@
 "empate_primera": false,
 "am_l": 4,
 "am_v": 2
+},
+"401875620": {
+"primera": "V",
+"minuto": 45,
+"empate_primera": false,
+"am_l": 1,
+"am_v": 2,
+"mismo_minuto": true
 },
 "401875579": {
 "primera": "V",
@@ -993,6 +1002,14 @@
 "am_l": 2,
 "am_v": 1
 },
+"401915793": {
+"primera": "V",
+"minuto": 42,
+"empate_primera": false,
+"am_l": 3,
+"am_v": 2,
+"mismo_minuto": true
+},
 "401915730": {
 "primera": "L",
 "minuto": 11,
@@ -1076,6 +1093,14 @@
 "empate_primera": false,
 "am_l": 2,
 "am_v": 4
+},
+"401915506": {
+"primera": "V",
+"minuto": 22,
+"empate_primera": false,
+"am_l": 5,
+"am_v": 3,
+"mismo_minuto": true
 },
 "401915504": {
 "primera": "L",

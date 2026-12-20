@@ -175,7 +175,10 @@ def calendario_uefa(comp, temporada):
 def _segundos(detalle):
     valor = (detalle.get("clock") or {}).get("value")
     if valor is not None:
-        return float(valor)
+        # ESPN da el mismo valor a todo el descuento (45'+1' y 45'+5' son 2700): el minuto añadido va en decimales,
+        # para que siga quedando antes que el minuto 46
+        extra = re.search(r"\+\s*(\d+)", (detalle.get("clock") or {}).get("displayValue") or "")
+        return float(valor) + (int(extra.group(1)) / 100 if extra else 0)
     texto = (detalle.get("clock") or {}).get("displayValue") or ""
     numeros = re.findall(r"\d+", texto)
     return sum(int(n) for n in numeros[:2]) * 60.0
@@ -236,6 +239,30 @@ def _resumir_evento(ev, en_juego=False):
         "empate_primera": len(tarjetas) > 1 and tarjetas[0][0] == tarjetas[1][0] and tarjetas[0][1] != tarjetas[1][1],
         "faltas_l": faltas(equipos["home"]), "faltas_v": faltas(equipos["away"]),
     }
+
+
+def desempatar(liga, p):
+    """Dos primeras tarjetas en el mismo minuto, una de cada equipo: manda el orden de la narración de ESPN.
+    El acta oficial solo da el minuto. Cambia p si se aclara y marca "mismo_minuto"."""
+    if not p.get("empate_primera"):
+        return p
+    nombre = f"espn_orden_{p['id']}.json"
+    orden = _leer(nombre)
+    if orden is None:
+        try:
+            d = _pedir(f"https://site.api.espn.com/apis/site/v2/sports/soccer/{liga}/summary?event={p['id']}")
+        except Exception:
+            return p
+        for q in sorted(d.get("commentary") or [], key=lambda q: q.get("sequence") or 0):
+            m = re.search(r"\(([^()]+)\) is shown the (?:yellow|red) card", q.get("text") or "")
+            if m:
+                l, v = parecido(m.group(1), p["local"]), parecido(m.group(1), p["visitante"])
+                orden = "L" if l > v else "V" if v > l else None
+                break
+        if orden is None:
+            return p
+        _guardar(nombre, orden)
+    return dict(p, primera=orden, empate_primera=False, mismo_minuto=True)
 
 
 def _corregir(partidos):
@@ -482,6 +509,9 @@ def descargar_historia(fd_key, hilos=6, aviso=print):
                 poner_arbitros([p for p in partidos if p["comp"] == comp and p["temporada"] == t], calendario_uefa(comp, t))
             except Exception as e:
                 fallos.append(f"{comp} {t} (árbitros UEFA): {e}")
+    for i, p in enumerate(partidos):
+        if p.get("empate_primera") and p["temporada"] == actual and liga_espn(p["comp"]) and p["comp"] not in LIGAS_APOYO:
+            partidos[i] = desempatar(liga_espn(p["comp"]), p)
     descargar_alineaciones(partidos, hilos=hilos, aviso=aviso)
     partidos.sort(key=lambda p: p["fecha"])
     return partidos, fallos

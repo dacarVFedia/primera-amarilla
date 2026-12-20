@@ -184,6 +184,7 @@ def poner_directo(en_juego, fallos):
             r = am._resumir_evento(ev, en_juego=True)
             if not r:
                 continue
+            r = am.desempatar(am.liga_espn(comp), r)
             for f in en_juego:
                 if ORDEN[f["c"]] == comp and am.parecido(f["l"], r["local"]) >= 1 and am.parecido(f["v"], r["visitante"]) >= 1:
                     estado = ev.get("status", {})
@@ -334,7 +335,7 @@ def construir():
         filas.append({
             "c": ORDEN.index(p["comp"]), "j": p.get("jornada"), "r": p.get("ronda"), "f": p["fecha"],
             "l": p["local"], "v": p["visitante"], "gl": p["gl"], "gv": p["gv"], "a": p.get("arbitro"),
-            "s": "fin", "pr": p["primera"], "m": p["minuto"], "e": bool(p["empate_primera"]),
+            "s": "fin", "pr": p["primera"], "m": p["minuto"], "e": bool(p["empate_primera"]), **({"mm": 1} if p.get("mismo_minuto") else {}),
             "al": p["am_l"], "av": p["am_v"], "fl": p["faltas_l"], "fv": p["faltas_v"],
             "pl": None if q is None else round(q * resta * 100, 1), "pv": None if q is None else round((1 - q) * resta * 100, 1),
         })

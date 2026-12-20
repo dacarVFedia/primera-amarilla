@@ -178,7 +178,7 @@ td.detalle { white-space: normal; text-align: left; background: var(--bg); paddi
     <div>
       <h3>Cómo se lee</h3>
       <p><span class="tarjeta" style="vertical-align:-2px"></span> marca al equipo que vio la primera amarilla, con su minuto. Va en amarillo solo lo que pasó de verdad. En los partidos que se están jugando sale en cuanto ocurre, junto al marcador.</p>
-      <p>La barra verde es el equipo más probable antes del partido. Los porcentajes no suman 100 porque una pequeña parte de los partidos acaba sin amarillas. Si pasa eso, o si los dos equipos ven la primera a la vez, cuenta como fallo. Una roja directa antes de cualquier amarilla cuenta como primera tarjeta, igual que en las casas de apuestas. Las tarjetas al entrenador o al banquillo no cuentan.</p>
+      <p>La barra verde es el equipo más probable antes del partido. Los porcentajes no suman 100 porque una pequeña parte de los partidos acaba sin amarillas. Si pasa eso, o si los dos equipos ven la primera a la vez, cuenta como fallo. Una roja directa antes de cualquier amarilla cuenta como primera tarjeta, igual que en las casas de apuestas. Las tarjetas al entrenador o al banquillo no cuentan. Si los dos equipos la ven en el mismo minuto, vale el orden de la narración del partido, porque el acta solo da el minuto.</p>
       <p>El número con + es la cuota mínima: apuesta solo si pagan más. Desde el 58 % sale de lo que ha acertado cada tramo en temporadas pasadas; por debajo, del propio porcentaje. El 👍 sale en ligas a partir del 60 %, menos en la Bundesliga, porque ahí lo que suelen pagar supera ese mínimo. No mira la cuota de cada partido: compruébala. Y dice que compensa a la larga, no que la apuesta vaya a salir. Las cuotas no se usan en el pronóstico.</p>
     </div>
     <div>
@@ -562,6 +562,7 @@ function detallePartido(m, conComp) {
   if (conComp) etq.append(el("span", "etiqueta", D.comps[m.c]));
   if (m.b !== undefined ? m.elegido && !faltaConfirmar(m) : m.cf) etq.append(el("span", "etiqueta elegida", "Confirmado"));
   else if (m.b !== undefined && m.elegido) etq.append(el("span", "etiqueta", "Sin confirmar"));
+  if (m.mm) etq.append(el("span", "etiqueta", "Las dos en el mismo minuto"));
   if (m.xi && m.s !== "fin") etq.append(el("span", "etiqueta", "Con once titular"));
   if (m.s === "fin") {
     if (conPrediccion(m) && (!m.pr || m.e)) etq.append(el("span", "etiqueta mal", m.pr ? "Las dos a la vez" : "Sin amarillas"));
