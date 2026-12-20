@@ -178,7 +178,7 @@ td.detalle { white-space: normal; text-align: left; background: var(--bg); paddi
     <div>
       <h3>Cómo se lee</h3>
       <p><span class="tarjeta" style="vertical-align:-2px"></span> marca al equipo que vio la primera amarilla, con su minuto. Va en amarillo solo lo que pasó de verdad. En los partidos que se están jugando sale en cuanto ocurre, junto al marcador.</p>
-      <p>La barra verde es el equipo más probable antes del partido. Los porcentajes no suman 100 porque una pequeña parte de los partidos acaba sin amarillas. Si pasa eso, o si los dos equipos ven la primera a la vez, cuenta como fallo. Una roja directa antes de cualquier amarilla cuenta como primera tarjeta, igual que en las casas de apuestas.</p>
+      <p>La barra verde es el equipo más probable antes del partido. Los porcentajes no suman 100 porque una pequeña parte de los partidos acaba sin amarillas. Si pasa eso, o si los dos equipos ven la primera a la vez, cuenta como fallo. Una roja directa antes de cualquier amarilla cuenta como primera tarjeta, igual que en las casas de apuestas. Las tarjetas al entrenador o al banquillo no cuentan.</p>
       <p>El número con + es la cuota mínima: apuesta solo si pagan más. Desde el 58 % sale de lo que ha acertado cada tramo en temporadas pasadas; por debajo, del propio porcentaje. El 👍 sale en ligas a partir del 60 %, menos en la Bundesliga, porque ahí lo que suelen pagar supera ese mínimo. No mira la cuota de cada partido: compruébala. Y dice que compensa a la larga, no que la apuesta vaya a salir. Las cuotas no se usan en el pronóstico.</p>
     </div>
     <div>
@@ -760,17 +760,22 @@ function cifras(cont, lista) {
   cont.append(caja);
 }
 
+// En "Hoy y próximos" y "Días anteriores" no salen los pronósticos de 54 % o menos, que son casi a cara o cruz.
+// En la pestaña de cada liga siguen estando todos.
+const MINIMO_VISIBLE = 55;
+const visible = m => conPrediccion(m) && Math.round(Math.max(m.pl, m.pv)) >= MINIMO_VISIBLE;
+
 function vistaProximos(cont) {
   const hoy = hoyInicio(), hasta = hoy + 21 * 864e5;
-  let lista = D.partidos.filter(m => { const d = diaDe(m); return d >= hoy && d <= hasta && (d === hoy || m.s === "pendiente" || m.s === "juego"); });
+  let lista = D.partidos.filter(m => { const d = diaDe(m); return visible(m) && d >= hoy && d <= hasta && (d === hoy || m.s === "pendiente" || m.s === "juego"); });
   const t = el("div", "titulo-seccion");
-  const g = resumenAcierto(D.partidos);
-  t.append(el("h2", "", "Hoy y próximos partidos"), el("span", "", "De todas las competiciones, hasta tres semanas vista." +
-    (g.n ? " Acierto global de la temporada: " + pct(g.ok, g.n) + " % (" + g.ok + " aciertos, " + (g.n - g.ok) + " fallos)." : "")));
+  const g = resumenAcierto(D.partidos.filter(visible));
+  t.append(el("h2", "", "Hoy y próximos partidos"), el("span", "", "Solo los de " + MINIMO_VISIBLE + " % o más; el resto está en cada liga." +
+    (g.n ? " Acierto de la temporada en estos: " + pct(g.ok, g.n) + " % (" + g.ok + " aciertos, " + (g.n - g.ok) + " fallos)." : "")));
   cont.append(t);
   const ctl = el("div", "controles");
   const seg1 = el("div", "segmentos");
-  for (const [txt, val] of [["Todos", false], ["60 % o más", true], ["👍 Rentables", "si"]]) {
+  for (const [txt, val] of [[MINIMO_VISIBLE + " % o más", false], ["60 % o más", true], ["👍 Rentables", "si"]]) {
     const b = el("button", "", txt); b.setAttribute("aria-pressed", estado.filtroAlto === val);
     b.onclick = () => { estado.filtroAlto = val; pintar(); }; seg1.append(b);
   }
@@ -782,7 +787,7 @@ function vistaProximos(cont) {
   ctl.append(seg1, seg2); cont.append(ctl);
   if (estado.filtroAlto === "si") lista = lista.filter(rentable);
   else if (estado.filtroAlto) lista = lista.filter(m => conPrediccion(m) && Math.max(m.pl, m.pv) >= 60);
-  if (!lista.length) { cont.append(el("div", "vacio", estado.filtroAlto ? (estado.filtroAlto === "si" ? "Ahora no hay ninguno que suela ser rentable. Prueba con Todos." : "Ningún partido llega al 60 %. Prueba con Todos.") : "No hay partidos en las próximas tres semanas.")); return; }
+  if (!lista.length) { cont.append(el("div", "vacio", estado.filtroAlto ? (estado.filtroAlto === "si" ? "Ahora no hay ninguno que suela ser rentable. Prueba con 55 % o más." : "Ningún partido llega al 60 %. Prueba con 55 % o más.") : "No hay partidos de 55 % o más en las próximas tres semanas.")); return; }
   const caja = el("div", "lista");
   const prob = m => conPrediccion(m) ? Math.max(m.pl, m.pv) : 0;
   const orden = [...lista].sort((a, b) => diaDe(a) - diaDe(b) || (estado.ordenProb ? prob(b) - prob(a) : 0) || new Date(a.f) - new Date(b.f));
@@ -800,14 +805,14 @@ function vistaPasados(cont) {
   const hoy = hoyInicio(), dias = new Map();
   for (const m of D.partidos) {
     const d = diaDe(m);
-    if (d < hoy && m.s !== "pendiente") { if (!dias.has(d)) dias.set(d, []); dias.get(d).push(m); }
+    if (visible(m) && d < hoy && m.s !== "pendiente") { if (!dias.has(d)) dias.set(d, []); dias.get(d).push(m); }
   }
   const orden = [...dias.keys()].sort((a, b) => a - b);
-  // Acierto global de la temporada, de todas las competiciones
-  const todo = resumenAcierto(D.partidos), semana = resumenAcierto(D.partidos.filter(m => diaDe(m) >= hoy - 7 * 864e5));
+  // Acierto de la temporada en lo que se enseña aquí, de todas las competiciones
+  const vistos = D.partidos.filter(visible), todo = resumenAcierto(vistos), semana = resumenAcierto(vistos.filter(m => diaDe(m) >= hoy - 7 * 864e5));
   const caja0 = el("div", "cifras");
   const cifra = (v, t) => { const c = el("div", "cifra"); c.append(el("b", "", v), el("span", "", t)); caja0.append(c); };
-  cifra(todo.n ? pct(todo.ok, todo.n) + " %" : "—", "acierto global de la temporada");
+  cifra(todo.n ? pct(todo.ok, todo.n) + " %" : "—", "acierto de la temporada, de " + MINIMO_VISIBLE + " % o más");
   cifra(todo.ok, "aciertos");
   cifra(todo.n - todo.ok, "fallos");
   cifra(semana.n ? pct(semana.ok, semana.n) + " %" : "—", "últimos 7 días (" + semana.ok + " de " + semana.n + ")");

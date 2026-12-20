@@ -203,8 +203,16 @@ def _resumir_evento(ev, en_juego=False):
 
     # Las amarillas se cuentan para las estadísticas; la primera tarjeta puede ser también una roja directa,
     # como en las casas de apuestas (pedido por David el 28-11-2026 tras una roja al Bayern)
+    # Las del banquillo (entrenador, ayudantes) no cuentan, como en las casas: ESPN las da sin ningún jugador.
+    # Si un partido no trae ningún nombre y tiene más de dos, es que le faltan los nombres y valen todas.
+    def es_tarjeta(d):
+        return d.get("yellowCard") or d.get("redCard") or "Card" in ((d.get("type") or {}).get("text") or "")
+    detalles = [d for d in c.get("details", []) if es_tarjeta(d)]
+    con_jugador = [d for d in detalles if d.get("athletesInvolved")]
+    if con_jugador or len(detalles) <= 2:
+        detalles = con_jugador
     amarillas, tarjetas = [], []
-    for d in c.get("details", []):
+    for d in detalles:
         texto = (d.get("type") or {}).get("text") or ""
         amarilla = d.get("yellowCard") or "Yellow" in texto
         roja = d.get("redCard") or "Red Card" in texto
@@ -230,12 +238,27 @@ def _resumir_evento(ev, en_juego=False):
     }
 
 
+def _corregir(partidos):
+    """Aplica tarjetas_corregidas.json a días guardados antes de descartar las tarjetas al banquillo (20-12-2026)."""
+    global _corregidas
+    if _corregidas is None:
+        try:
+            with open(os.path.join(CARPETA, "tarjetas_corregidas.json"), encoding="utf-8") as f:
+                _corregidas = json.load(f)
+        except (OSError, ValueError):
+            _corregidas = {}
+    return [dict(p, **_corregidas.get(p["id"], {})) for p in partidos]
+
+
+_corregidas = None
+
+
 def partidos_dia_espn(liga, dia):
     """Partidos terminados de un día. Se guardan salvo los días recientes, que aún pueden cambiar."""
     nombre = f"espn_{liga}_{dia}.json"
     guardado = _leer(nombre)
     if guardado is not None:
-        return guardado
+        return _corregir(guardado)
     datos = _pedir(f"https://site.api.espn.com/apis/site/v2/sports/soccer/{liga}/scoreboard?dates={dia.replace('-', '')}")
     salida = [r for r in (_resumir_evento(e) for e in datos.get("events", [])) if r]
     if date.fromisoformat(dia) < datetime.now(timezone.utc).date() - timedelta(days=2):
