@@ -26,7 +26,7 @@ import amarillas as am
 
 AGENTE = "Mozilla/5.0 (compatible; primera-amarilla/1.0; +https://dacarvfedia.github.io/primera-amarilla/)"
 DURACION_CACHE = 3600
-ARCHIVO_CACHE = "arbitros_oficiales_v3.json"  # cambia de número cuando cambia la forma de leer
+ARCHIVO_CACHE = "arbitros_oficiales_v4.json"  # cambia de número cuando cambia la forma de leer
 
 
 def _get(url, binario=False):
