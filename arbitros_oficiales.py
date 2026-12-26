@@ -26,7 +26,7 @@ import amarillas as am
 
 AGENTE = "Mozilla/5.0 (compatible; primera-amarilla/1.0; +https://dacarvfedia.github.io/primera-amarilla/)"
 DURACION_CACHE = 3600
-ARCHIVO_CACHE = "arbitros_oficiales_v4.json"  # cambia de número cuando cambia la forma de leer
+ARCHIVO_CACHE = "arbitros_oficiales_v5.json"  # cambia de número cuando cambia la forma de leer
 
 
 def _get(url, binario=False):
@@ -152,6 +152,31 @@ def eredivisie(_jornadas):
 ARCHIVO_PREMIER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "premier_articulos.txt")
 
 
+_premier_cortada = False
+
+
+def _equipos_premier(ref):
+    """Los dos equipos de una ficha de la Premier. Cada una se pide una sola vez, despacio, porque la web corta (429)
+    si se piden muchas seguidas; tras un corte no se insiste hasta la siguiente lectura."""
+    global _premier_cortada
+    nombre = f"pl_partido_{ref}.json"
+    guardado = am._leer(nombre)
+    if guardado or _premier_cortada:
+        return guardado
+    time.sleep(1.5)
+    try:
+        m = re.search(r"<title>\s*(.+?) vs (.+?) Match", _get(f"https://www.premierleague.com/en/match/{ref}"))
+    except Exception as e:
+        print(f"Aviso: ficha {ref} de la Premier: {e}")
+        _premier_cortada = True
+        return None
+    if not m:
+        return None
+    equipos = [html.unescape(m.group(1)), html.unescape(m.group(2))]
+    am._guardar(nombre, equipos)
+    return equipos
+
+
 def premier(jornadas):
     """Artículos oficiales "Premier League referee appointments" cuyos enlaces están en premier_articulos.txt
     (la web no tiene un índice abierto para encontrarlos solos). Cada grupo de árbitros va precedido por la ficha
@@ -172,9 +197,9 @@ def premier(jornadas):
             a = re.search(r"\bReferee\s*:\s*(.+?)\s*\.(?:\s|$)", re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", "", trozo))))
             if not a:
                 continue
-            m = re.search(r"<title>\s*(.+?) vs (.+?) Match", _get(f"https://www.premierleague.com/en/match/{ref}"))
-            if m:
-                salida.append({"l": html.unescape(m.group(1)), "v": html.unescape(m.group(2)), "a": a.group(1)})
+            equipos = _equipos_premier(ref)
+            if equipos:
+                salida.append({"l": equipos[0], "v": equipos[1], "a": a.group(1)})
     return salida
 
 
